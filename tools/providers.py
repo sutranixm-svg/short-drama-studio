@@ -3,6 +3,8 @@
 异步后端（bailian / kling / jimeng）统一走「提交 → 轮询 → 下载产物」三段式，
 失败时把平台原始响应带进异常信息，便于定位鉴权、参数还是配额问题。
 """
+import base64
+import mimetypes
 import os
 import time
 import subprocess
@@ -14,6 +16,43 @@ try:
     load_dotenv()
 except ImportError:  # 未安装 python-dotenv 时回退到系统环境变量，mock 模式仍可用
     pass
+
+
+def _is_remote_url(val: str) -> bool:
+    return bool(val) and val.startswith(("http://", "https://", "oss://", "data:"))
+
+
+def _image_to_base64(path_or_url: str, with_data_uri: bool = False) -> str:
+    """将本地参考图转为纯 Base64 或 Data URI；若为远程 URL 则原样返回（纯 Base64 模式下除外）。"""
+    if not path_or_url:
+        return ""
+    if _is_remote_url(path_or_url):
+        return path_or_url
+    if not os.path.isfile(path_or_url):
+        raise FileNotFoundError(f"参考图/首帧文件不存在，请先生成并确认落盘: {path_or_url}")
+    with open(path_or_url, "rb") as f:
+        raw = f.read()
+    if not raw:
+        raise ValueError(f"参考图/首帧文件为空(0字节): {path_or_url}")
+    b64 = base64.b64encode(raw).decode("ascii")
+    if with_data_uri:
+        mime = mimetypes.guess_type(path_or_url)[0] or "image/png"
+        return f"data:{mime};base64,{b64}"
+    return b64
+
+
+def _verify_output(output_path: str, result: dict) -> dict:
+    """强制落盘校验：文件必须真实存在且字节数大于 0。"""
+    abs_out = os.path.abspath(output_path)
+    if not os.path.isfile(abs_out):
+        raise RuntimeError(f"产物未落盘: {output_path}")
+    size = os.path.getsize(abs_out)
+    if size <= 0:
+        raise RuntimeError(f"产物文件为空(0字节): {output_path}")
+    result["output"] = output_path
+    result["file_size"] = size
+    result["verified"] = True
+    return result
 
 
 def _run_ffmpeg(cmd: list):
@@ -124,32 +163,57 @@ def _bailian_async(url: str, headers: dict, payload: dict, output_path: str,
 
 
 def generate_image(prompt: str, output_path: str, ratio: str = "9:16", ref_image: str = None, provider: str = None):
-    """统一生图入口：支持 mock / bailian / kling / jimeng / local"""
+    """统一生图入口：支持 mock / bailian / kling / jimeng / local，支持本地文件或远程 URL 作为 --ref 参考图"""
     provider = (provider or os.getenv("IMAGE_PROVIDER", "mock")).lower()
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 
+    # 前置校验：若传入了本地参考图路径，必须真实存在且非空（含 mock 模式）
+    if ref_image and not _is_remote_url(ref_image):
+        if not os.path.isfile(ref_image) or os.path.getsize(ref_image) == 0:
+            raise FileNotFoundError(f"参考图文件不存在或为空，禁止跳过上游定妆图: {ref_image}")
+
     if provider == "mock":
-        size = "720x1280" if ratio == "9:16" else "1280x720"
+        size = "1280x720" if ratio == "16:9" else ("1024x1024" if ratio == "1:1" else "720x1280")
+        bg = "0x1e3a5f" if ref_image else "0x1e293b"
         _run_ffmpeg([
-            "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0x1e293b:s={size}",
+            "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c={bg}:s={size}",
             "-frames:v", "1", output_path
         ])
-        return {"status": "ok", "provider": "mock", "output": output_path, "note": "干跑占位图已生成"}
+        res = {"status": "ok", "provider": "mock", "output": output_path, "note": "干跑占位图已生成"}
+        if ref_image:
+            res["ref_used"] = ref_image
+        return _verify_output(output_path, res)
 
     elif provider == "bailian":
         api_key = os.getenv("BAILIAN_API_KEY")
-        model = os.getenv("BAILIAN_IMAGE_MODEL", "wanx2.1-t2i-turbo")
         if not api_key:
             raise ValueError("缺少 BAILIAN_API_KEY，请在 .env 中配置")
-        size = "720*1280" if ratio == "9:16" else "1280*720"
-        return _bailian_async(
+        size = "1280*720" if ratio == "16:9" else ("1024*1024" if ratio == "1:1" else "720*1280")
+        if ref_image:
+            model = os.getenv("BAILIAN_REF_IMAGE_MODEL", "wanx-v1")
+            ref_val = _image_to_base64(ref_image, with_data_uri=True)
+            inp = {"prompt": prompt, "ref_img": ref_val}
+            params = {
+                "size": size,
+                "n": 1,
+                "ref_mode": os.getenv("BAILIAN_REF_MODE", "repaint"),
+                "ref_strength": float(os.getenv("BAILIAN_REF_STRENGTH", "0.7")),
+            }
+        else:
+            model = os.getenv("BAILIAN_IMAGE_MODEL", "wanx2.1-t2i-turbo")
+            inp = {"prompt": prompt}
+            params = {"size": size, "n": 1}
+        res = _bailian_async(
             f"{_bailian_base()}/services/aigc/text2image/image-synthesis",
             {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            {"model": model, "input": {"prompt": prompt}, "parameters": {"size": size, "n": 1}},
+            {"model": model, "input": inp, "parameters": params},
             output_path, "bailian", "百炼生图",
             pick_url=lambda d: (d["output"].get("results") or [{}])[0].get("url")
             or d["output"].get("image_url"),
         )
+        if ref_image:
+            res["ref_used"] = ref_image
+        return _verify_output(output_path, res)
 
     elif provider == "kling":
         ak, sk = os.getenv("KLING_ACCESS_KEY"), os.getenv("KLING_SECRET_KEY")
@@ -160,7 +224,7 @@ def generate_image(prompt: str, output_path: str, ratio: str = "9:16", ref_image
         body = {"model_name": os.getenv("KLING_IMAGE_MODEL", "kling-v1"),
                 "prompt": prompt, "aspect_ratio": ratio, "n": 1}
         if ref_image:
-            body["image"] = ref_image
+            body["image"] = _image_to_base64(ref_image, with_data_uri=False)
         submit = requests.post(f"{base}/v1/images/generations", headers=headers, json=body, timeout=60).json()
         task_id = (submit.get("data") or {}).get("task_id")
         if not task_id:
@@ -174,10 +238,16 @@ def generate_image(prompt: str, output_path: str, ratio: str = "9:16", ref_image
         if not images:
             raise RuntimeError(f"可灵未返回图片: {data}")
         _download(images[0].get("url"), output_path)
-        return {"status": "ok", "provider": "kling", "task_id": task_id, "output": output_path}
+        res = {"status": "ok", "provider": "kling", "task_id": task_id, "output": output_path}
+        if ref_image:
+            res["ref_used"] = ref_image
+        return _verify_output(output_path, res)
 
     elif provider == "jimeng":
-        return _jimeng_call("image", prompt, output_path, ratio=ratio, first_frame=ref_image)
+        res = _jimeng_call("image", prompt, output_path, ratio=ratio, first_frame=ref_image)
+        if ref_image:
+            res["ref_used"] = ref_image
+        return _verify_output(output_path, res)
 
     elif provider == "local":
         endpoint = os.getenv("LOCAL_IMAGE_ENDPOINT", "http://127.0.0.1:8188/api/generate_image")
@@ -186,13 +256,19 @@ def generate_image(prompt: str, output_path: str, ratio: str = "9:16", ref_image
         if token:
             headers["Authorization"] = f"Bearer {token}"
         payload = {"prompt": prompt, "ratio": ratio, "ref_image": ref_image}
+        if ref_image and not _is_remote_url(ref_image):
+            payload["ref_image_data_uri"] = _image_to_base64(ref_image, with_data_uri=True)
         resp = requests.post(endpoint, headers=headers, json=payload, timeout=180)
         resp.raise_for_status()
         if resp.headers.get("Content-Type", "").startswith("image/"):
             with open(output_path, "wb") as f:
                 f.write(resp.content)
-            return {"status": "ok", "provider": "local", "output": output_path}
-        return {"status": "ok", "provider": "local", "raw_response": resp.json(), "output": output_path}
+            res = {"status": "ok", "provider": "local", "output": output_path}
+        else:
+            res = {"status": "ok", "provider": "local", "raw_response": resp.json(), "output": output_path}
+        if ref_image:
+            res["ref_used"] = ref_image
+        return _verify_output(output_path, res)
 
     else:
         raise ValueError(f"不支持的 IMAGE_PROVIDER: {provider}")
@@ -203,6 +279,10 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
     provider = (provider or os.getenv("VIDEO_PROVIDER", "mock")).lower()
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     duration = max(1.0, min(3.0, float(duration)))  # 硬约束：单镜 1-3 秒
+
+    if first_frame and not _is_remote_url(first_frame):
+        if not os.path.isfile(first_frame) or os.path.getsize(first_frame) == 0:
+            raise FileNotFoundError(f"首帧图片不存在或为空: {first_frame}")
 
     if provider == "mock":
         if first_frame and os.path.exists(first_frame):
@@ -219,7 +299,7 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
                 output_path
             ])
-        return {"status": "ok", "provider": "mock", "duration": duration, "output": output_path, "note": "干跑占位视频已生成（无BGM）"}
+        return _verify_output(output_path, {"status": "ok", "provider": "mock", "duration": duration, "output": output_path, "note": "干跑占位视频已生成（无BGM）"})
 
     elif provider == "bailian":
         api_key = os.getenv("BAILIAN_API_KEY")
@@ -228,15 +308,17 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
             raise ValueError("缺少 BAILIAN_API_KEY，请在 .env 中配置")
         if not first_frame:
             raise ValueError("百炼图生视频需要 --first-frame")
-        return _bailian_async(
+        frame_val = _image_to_base64(first_frame, with_data_uri=True)
+        res = _bailian_async(
             f"{_bailian_base()}/services/aigc/video-generation/video-synthesis",
             {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            {"model": model, "input": {"prompt": prompt, "img_url": first_frame},
+            {"model": model, "input": {"prompt": prompt, "img_url": frame_val},
              "parameters": {"duration": int(round(duration))}},
             output_path, "bailian", "百炼生视频",
             pick_url=lambda d: d["output"].get("video_url")
             or (d["output"].get("results") or [{}])[0].get("url"),
         )
+        return _verify_output(output_path, res)
 
     elif provider == "kling":
         ak, sk = os.getenv("KLING_ACCESS_KEY"), os.getenv("KLING_SECRET_KEY")
@@ -247,7 +329,7 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
             raise ValueError("可灵图生视频需要 --first-frame")
         headers = {"Authorization": f"Bearer {_kling_jwt(ak, sk)}", "Content-Type": "application/json"}
         body = {"model_name": os.getenv("KLING_VIDEO_MODEL", "kling-v1"),
-                "prompt": prompt, "image": first_frame,
+                "prompt": prompt, "image": _image_to_base64(first_frame, with_data_uri=False),
                 "duration": str(int(round(duration))), "mode": "std"}
         submit = requests.post(f"{base}/v1/videos/image2video", headers=headers, json=body, timeout=60).json()
         task_id = (submit.get("data") or {}).get("task_id")
@@ -262,13 +344,14 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
         if not videos:
             raise RuntimeError(f"可灵未返回视频: {data}")
         _download(videos[0].get("url"), output_path)
-        return {"status": "ok", "provider": "kling", "task_id": task_id, "output": output_path}
+        return _verify_output(output_path, {"status": "ok", "provider": "kling", "task_id": task_id, "output": output_path})
 
     elif provider == "jimeng":
         if not first_frame:
             raise ValueError("即梦图生视频需要 --first-frame")
-        return _jimeng_call("video", prompt, output_path, ratio=None,
-                            first_frame=first_frame, duration=duration)
+        res = _jimeng_call("video", prompt, output_path, ratio=None,
+                           first_frame=first_frame, duration=duration)
+        return _verify_output(output_path, res)
 
     elif provider == "local":
         endpoint = os.getenv("LOCAL_VIDEO_ENDPOINT", "http://127.0.0.1:8188/api/generate_video")
@@ -277,13 +360,15 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
         if token:
             headers["Authorization"] = f"Bearer {token}"
         payload = {"prompt": prompt, "first_frame": first_frame, "duration": duration}
+        if first_frame and not _is_remote_url(first_frame):
+            payload["first_frame_data_uri"] = _image_to_base64(first_frame, with_data_uri=True)
         resp = requests.post(endpoint, headers=headers, json=payload, timeout=300)
         resp.raise_for_status()
         if resp.headers.get("Content-Type", "").startswith("video/"):
             with open(output_path, "wb") as f:
                 f.write(resp.content)
-            return {"status": "ok", "provider": "local", "output": output_path}
-        return {"status": "ok", "provider": "local", "raw_response": resp.json(), "output": output_path}
+            return _verify_output(output_path, {"status": "ok", "provider": "local", "output": output_path})
+        return _verify_output(output_path, {"status": "ok", "provider": "local", "raw_response": resp.json(), "output": output_path})
 
     else:
         raise ValueError(f"不支持的 VIDEO_PROVIDER: {provider}")
@@ -315,9 +400,15 @@ def _jimeng_call(kind: str, prompt: str, output_path: str, ratio: str = None,
         if ratio:
             body["aspect_ratio"] = ratio
         if first_frame:
-            body["image_urls"] = [first_frame]
+            if _is_remote_url(first_frame):
+                body["image_urls"] = [first_frame]
+            else:
+                body["binary_data_base64"] = [_image_to_base64(first_frame, with_data_uri=False)]
     else:
-        body["image_urls"] = [first_frame]
+        if _is_remote_url(first_frame):
+            body["image_urls"] = [first_frame]
+        else:
+            body["binary_data_base64"] = [_image_to_base64(first_frame, with_data_uri=False)]
         body["frames"] = int(round((duration or 2.0) * 24))
 
     raw = _json.dumps(body, ensure_ascii=False).encode()

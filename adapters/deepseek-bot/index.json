@@ -1,58 +1,57 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "name": "short-drama-studio",
-  "display_name": "AI短剧多智能体团队（1主4子）",
-  "description": "导入即自动部署 1 个总控主Bot + 4 个专业子Bot，内置 50 条短剧提示词一条链关键词路由。",
-  "entry_agent": "drama-director",
+  "display_name": "元一AI短剧多智能体团队（新版1主4子闭环）",
+  "description": "导入即自动部署 1 个总控兼后期剪辑主Bot + 4 个专业子Bot，内置 62 条去重提炼提示词与专属批次上下文隔离。",
+  "entry_agent": "yuanyi-drama-director",
   "manifest": "team-manifest.yaml",
   "agents": [
     {
-      "id": "drama-director",
-      "name": "短剧总控主Bot",
+      "id": "yuanyi-drama-director",
+      "name": "短剧总控导演兼后期剪辑主Bot",
       "type": "orchestrator",
       "skill_path": "skills/drama-director/SKILL.md",
       "references": [
-        "skills/drama-director/references/prompt-router.md"
+        "skills/drama-director/references/prompt-router.md",
+        "prompts/00_master_edit.md"
       ]
     },
     {
       "id": "sub-script",
-      "name": "金牌编剧",
+      "name": "Bot 1 · 编剧与九镜分镜师",
       "type": "subagent",
       "skill_path": "skills/drama-script/SKILL.md",
       "references": [
-        "skills/drama-script/references/prompt-templates.md"
+        "prompts/01_bot1_script_shots.md"
       ]
     },
     {
       "id": "sub-assets",
-      "name": "美术设定",
+      "name": "Bot 2 · 美术资产生成师",
       "type": "subagent",
       "skill_path": "skills/drama-assets/SKILL.md",
       "references": [
-        "skills/drama-assets/references/prompt-templates.md"
+        "prompts/02_bot2_assets.md"
       ]
     },
     {
-      "id": "sub-visual",
-      "name": "分镜与提示词",
+      "id": "sub-visual-grid",
+      "name": "Bot 3 · 3x3九宫格基准图视觉师",
       "type": "subagent",
-      "skill_paths": [
-        "skills/drama-shots/SKILL.md",
-        "skills/drama-prompts/SKILL.md"
-      ],
+      "skill_path": "skills/drama-shots/SKILL.md",
       "references": [
-        "skills/drama-shots/references/prompt-templates.md",
-        "skills/drama-prompts/references/prompt-templates.md"
+        "prompts/03_bot3_grid.md",
+        "prompts/shared_qa.md"
       ]
     },
     {
-      "id": "sub-edit",
-      "name": "剪辑与配乐",
+      "id": "sub-animation",
+      "name": "Bot 4 · 15s无BGM单镜动画师",
       "type": "subagent",
-      "skill_path": "skills/drama-edit-music/SKILL.md",
+      "skill_path": "skills/drama-prompts/SKILL.md",
       "references": [
-        "skills/drama-edit-music/references/prompt-templates.md"
+        "prompts/04_bot4_animation.md",
+        "prompts/shared_qa.md"
       ]
     }
   ]

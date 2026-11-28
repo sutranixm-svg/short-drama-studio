@@ -1,62 +1,67 @@
 team_name: short-drama-studio
-version: "1.0.0"
-description: "AI短剧多智能体制作团队（1主4子，50条提示词一条链关键词路由）"
-orchestration: hub-and-spoke # 主从调度模式，仅主Bot直接与人类交互
+version: "2.0.0"
+description: "元一AI短剧多智能体制作团队（新版1主4子闭环架构：内置62条提炼提示词、人物锁词分级垫图、九宫格切图与主Bot后期FFmpeg合成）"
+orchestration: hub-and-spoke # 主从闭环模式：仅主Bot面向人类并执掌末端剪辑合成，4个子Bot严格挂载各自专属提示词批次
 
 agents:
-  - id: drama-director
-    name: 短剧总控主Bot
+  - id: yuanyi-drama-director
+    name: 短剧总控导演兼后期剪辑主Bot
     role: orchestrator
     user_facing: true
+    prompt_range: "Router + P41-P50 (E01-E10)"
     instruction_file: skills/drama-director/SKILL.md
     knowledge_files:
       - skills/drama-director/references/prompt-router.md
+      - prompts/00_master_edit.md
+    tools:
+      - tools/render_cut.py
     can_delegate_to:
       - sub-script
       - sub-assets
-      - sub-visual
-      - sub-edit
+      - sub-visual-grid
+      - sub-animation
 
   - id: sub-script
-    name: 金牌编剧
+    name: Bot 1 · 编剧与九镜分镜师
     role: worker
     user_facing: false
-    prompt_range: P01-P10
+    prompt_range: "P01-P10, P21, P23-P30, P51, P56, P59"
     instruction_file: skills/drama-script/SKILL.md
     knowledge_files:
-      - skills/drama-script/references/prompt-templates.md
-      - skills/drama-script/references/example.md
+      - prompts/01_bot1_script_shots.md
 
   - id: sub-assets
-    name: 美术设定
+    name: Bot 2 · 美术资产生成师
     role: worker
     user_facing: false
-    prompt_range: P11-P20
+    prompt_range: "P11-P20, P52, P54, P55, P60"
     instruction_file: skills/drama-assets/SKILL.md
     knowledge_files:
-      - skills/drama-assets/references/prompt-templates.md
-      - skills/drama-assets/references/example.md
+      - prompts/02_bot2_assets.md
+    tools:
+      - tools/gen_image.py
 
-  - id: sub-visual
-    name: 分镜与提示词
+  - id: sub-visual-grid
+    name: Bot 3 · 3x3九宫格基准图视觉师
     role: worker
     user_facing: false
-    prompt_range: P21-P40
-    instruction_files:
-      - skills/drama-shots/SKILL.md
-      - skills/drama-prompts/SKILL.md
+    prompt_range: "P22, P31-P33, P38-P39, P53, P57, P61 + Shared QA (P40)"
+    instruction_file: skills/drama-shots/SKILL.md
     knowledge_files:
-      - skills/drama-shots/references/prompt-templates.md
-      - skills/drama-prompts/references/prompt-templates.md
-      - skills/drama-shots/references/example.md
-      - skills/drama-prompts/references/example.md
+      - prompts/03_bot3_grid.md
+      - prompts/shared_qa.md
+    tools:
+      - tools/gen_image.py
+      - tools/split_grid.py
 
-  - id: sub-edit
-    name: 剪辑与配乐
+  - id: sub-animation
+    name: Bot 4 · 15s无BGM单镜动画师
     role: worker
     user_facing: false
-    prompt_range: P41-P50
-    instruction_file: skills/drama-edit-music/SKILL.md
+    prompt_range: "P34-P37, P58, P62 + Shared QA (P40)"
+    instruction_file: skills/drama-prompts/SKILL.md
     knowledge_files:
-      - skills/drama-edit-music/references/prompt-templates.md
-      - skills/drama-edit-music/references/example.md
+      - prompts/04_bot4_animation.md
+      - prompts/shared_qa.md
+    tools:
+      - tools/gen_video.py

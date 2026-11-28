@@ -1,8 +1,8 @@
 # 素材对照验收清单（P20/A10 · P40/P10）
 
-用于核验**在外置软件（即梦 / 可灵 / 百炼等）按提示词手工生成**的素材，判定「可留用 / 需修改 / 需重生成」。
-资产类走 `A10 资产清单与一致性检查`；镜头生成类走 `P10 参考图与生成结果对照`。
-提示词正文见 `skills/drama-assets/references/prompt-templates.md` 与 `skills/drama-prompts/references/prompt-templates.md`。
+用于核验**自动出片脚本落盘或外置软件（即梦 / 可灵 / 百炼等）手工生成**的素材，判定「可留用 / 需修改 / 需重生成」。
+资产类走 Bot 2 `prompts/02_bot2_assets.md`（`A10 资产清单与落盘一致性核查`）；九宫格与动画生成类走 Bot 3 & Bot 4 共用的 `prompts/shared_qa.md`（`P10 参考图与生成结果对照`）。
+局部修图模板见 `prompts/03_bot3_grid.md`（`P39/P09` 与 `P53/Q03`）。
 
 ## 一、先把这张表填实
 

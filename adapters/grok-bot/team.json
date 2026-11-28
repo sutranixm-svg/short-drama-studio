@@ -1,57 +1,57 @@
 {
   "team": "short-drama-studio",
+  "version": "2.0.0",
   "topology": "hub-and-spoke",
-  "coordinator": "drama-director",
+  "coordinator": "yuanyi-drama-director",
   "bootstrap_doc": "AGENTS.md",
   "members": [
     {
-      "id": "drama-director",
-      "role": "总控主Bot（人机对接与关键词路由）",
+      "id": "yuanyi-drama-director",
+      "role": "总控主Bot（人机对接、关键词路由派单、后期FFmpeg剪辑混音合成｜E01-E10）",
       "prompt_source": "skills/drama-director/SKILL.md",
       "knowledge": [
-        "skills/drama-director/references/prompt-router.md"
+        "skills/drama-director/references/prompt-router.md",
+        "prompts/00_master_edit.md"
       ],
       "delegates": [
         "sub-script",
         "sub-assets",
-        "sub-visual",
-        "sub-edit"
+        "sub-visual-grid",
+        "sub-animation"
       ]
     },
     {
       "id": "sub-script",
-      "role": "金牌编剧（P01-P10）",
+      "role": "Bot 1 · 编剧与九镜分镜师（剧本+资产拆单+15s九镜词｜S01-S10, C01, C03-C10, Q01, Q06, X01）",
       "prompt_source": "skills/drama-script/SKILL.md",
       "knowledge": [
-        "skills/drama-script/references/prompt-templates.md"
+        "prompts/01_bot1_script_shots.md"
       ]
     },
     {
       "id": "sub-assets",
-      "role": "美术设定（P11-P20）",
+      "role": "Bot 2 · 美术资产生成师（character_lock.md锁词+头部/全身三视图+场景/道具落盘｜A01-A10, Q02, Q04, Q05, X02）",
       "prompt_source": "skills/drama-assets/SKILL.md",
       "knowledge": [
-        "skills/drama-assets/references/prompt-templates.md"
+        "prompts/02_bot2_assets.md"
       ]
     },
     {
-      "id": "sub-visual",
-      "role": "分镜与提示词（P21-P40）",
-      "prompt_sources": [
-        "skills/drama-shots/SKILL.md",
-        "skills/drama-prompts/SKILL.md"
-      ],
+      "id": "sub-visual-grid",
+      "role": "Bot 3 · 3x3九宫格基准图视觉师（九宫格生成+split_grid切9帧+局部修图｜C02, P01-03, P08-09, Q03, Q07, X03 + P10）",
+      "prompt_source": "skills/drama-shots/SKILL.md",
       "knowledge": [
-        "skills/drama-shots/references/prompt-templates.md",
-        "skills/drama-prompts/references/prompt-templates.md"
+        "prompts/03_bot3_grid.md",
+        "prompts/shared_qa.md"
       ]
     },
     {
-      "id": "sub-edit",
-      "role": "剪辑与配乐（P41-P50）",
-      "prompt_source": "skills/drama-edit-music/SKILL.md",
+      "id": "sub-animation",
+      "role": "Bot 4 · 15s无BGM单镜动画师（9个1-3s单镜无BGM视频生成与口型/闭嘴控制｜P04-07, Q08, X04 + P10）",
+      "prompt_source": "skills/drama-prompts/SKILL.md",
       "knowledge": [
-        "skills/drama-edit-music/references/prompt-templates.md"
+        "prompts/04_bot4_animation.md",
+        "prompts/shared_qa.md"
       ]
     }
   ]
