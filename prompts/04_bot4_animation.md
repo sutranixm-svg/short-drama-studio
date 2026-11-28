@@ -4,8 +4,9 @@
 > **收录范围**：图生视频运动与四类声音控制技巧 ＋ **P34—P37（P04—P07）** ＋ 知识库实战新增 **P58（Q08）、P62（X04）**，共 **6 条**专属提示词（另共用挂载 `prompts/shared_qa.md` 执行 P10 验收）。
 > **强制执行红线**：
 > 1. 生成前必须读取 `workspace/<剧名>/assets/character_lock.md`（提取 `FIXED_ANCHOR`）、Bot 1 的九镜分镜表以及 Bot 3 切分好的 9 张独立首帧（`shot_01.png`—`shot_09.png`），严禁把整张 `3×3` 九宫格拼图原图直接当单镜画面平移缩放！
-> 2. 逐镜调用 `python tools/gen_video.py --first-frame workspace/<剧名>/<段落>/frames/shot_XX.png --duration <1.0~3.0> --out workspace/<剧名>/<段落>/clips/shot_XX.mp4`，校验 9 个 `.mp4` 文件真实落盘（> 0 字节）且九镜时长总和严格等于 **15 秒**。
-> 3. **严禁生成背景音乐（BGM）与画面烧录字幕**；内心独白与角色自述旁白镜头人物嘴部必须闭合静止！
+> 2. **严禁静态图拉长冒充视频（一票否决红线）**：必须调用**真实 AI 图生视频模型**（即梦 / 可灵 / 阿里百炼 / 本地 ComfyUI MiniMax H3 等），把每镜的**分镜动作提示词、人物锁词与首帧图**真实送入视频模型生成动态画面。**绝对禁止**使用 FFmpeg `-loop 1` 拉长静态图片放映时间，或用 `zoompan` / Ken Burns 缩放平移做成“伪动态幻灯片”冒充视频！若视频模型离线或未配置，必须如实阻断报错（`blocked`），严禁静默降级为静态图拉长，且严禁将 `mock` 干跑占位片当正式视频交付！
+> 3. 逐镜调用 `python tools/gen_video.py --first-frame workspace/<剧名>/<段落>/frames/shot_XX.png --duration <1.0~3.0> --out workspace/<剧名>/<段落>/clips/shot_XX.mp4`，校验 9 个 `.mp4` 文件真实落盘（> 0 字节）且九镜时长总和严格等于 **15 秒**。
+> 4. **严禁生成背景音乐（BGM）与画面烧录字幕**；内心独白与角色自述旁白镜头人物嘴部必须闭合静止！
 
 ---
 

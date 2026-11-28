@@ -299,7 +299,17 @@ def generate_video(prompt: str, output_path: str, first_frame: str = None, durat
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
                 output_path
             ])
-        return _verify_output(output_path, {"status": "ok", "provider": "mock", "duration": duration, "output": output_path, "note": "干跑占位视频已生成（无BGM）"})
+        return _verify_output(
+            output_path,
+            {
+                "status": "ok",
+                "provider": "mock",
+                "is_mock_placeholder": True,
+                "duration": duration,
+                "output": output_path,
+                "note": "仅为无密钥干跑静态占位视频，严禁作为正式 AI 视频交付（正式出片必须切换为 jimeng/kling/bailian/local 真实视频模型）",
+            },
+        )
 
     elif provider == "bailian":
         api_key = os.getenv("BAILIAN_API_KEY")
