@@ -1,24 +1,65 @@
-# 自动部署协议（Agent Auto-Bootstrap v2.0）
+# AI AGENT EXECUTION PROTOCOL (`AGENTS.md` · Machine-Readable Spec v2.1)
 
-当本仓库被导入任意 AI Agent / Bot 平台（如 DeepSeek Bot、Grok Bot、Claude Code、OpenClaw 等）时，请自动执行以下初始化流程，为用户创建完整的「1主4子」AI 短剧制作团队：
+> **Audience**: AI Coding Assistants & Multi-Agent Orchestrators ONLY.
+> **Human documentation**: See [`README.md`](README.md).
 
-## 1. 读取团队唯一真相源
-解析根目录的 `team-manifest.yaml`，确认 5 个 Bot 的 ID、职责边界、专属挂载的 `prompts/*.md` 提示词批次（覆盖提炼自全量知识库的 **62 条提示词 `P01—P62`**）及工具脚本权限。
+## 1. Source of Truth & Bootstrap
+1. Parse [`team-manifest.yaml`](team-manifest.yaml) as the single source of truth for agent IDs, prompt bindings (`prompts/00_*.md`..`04_*.md` + `shared_qa.md`), and tool permissions.
+2. Parse [`skills/drama-director/references/prompt-router.md`](skills/drama-director/references/prompt-router.md) for the 62-prompt (`P01`–`P62`) routing table.
+3. **Strict Context Isolation**: Each sub-agent MUST load ONLY its own bound `prompts/0X_*.md` file. Never dump all 62 prompts into one context window.
 
-## 2. 自动创建 5 个独立 Bot（严格上下文隔离）
-- **支持原生多 Bot / 子智能体的平台**（Claude Code、OpenClaw、DeepSeek Harness、Grok Bot Teammates）：
-  按 `team-manifest.yaml` 或 `.claude/agents/` 下的 5 个声明文件逐一注册独立 Bot，**每个 Bot 仅挂载自己专属的 `prompts/0X_*.md` 批次文件**，严禁全量混塞防止上下文污染：
-  1. `yuanyi-drama-director`（主 Bot）：总控派单 ＋ 末端 FFmpeg 剪辑混音合成（挂载 `prompt-router.md` + `prompts/00_master_edit.md`）
-  2. `sub-script`（Bot 1）：剧本编写 → 影视执行剧本 → 全量 `CHAR/LOC/PROP` 清单 → 15s 九镜分镜词（挂载 `prompts/01_bot1_script_shots.md`）
-  3. `sub-assets`（Bot 2）：强制写 `character_lock.md` 6项锚点 → 人物头部三视图 + `--ref` 全身三视图 + 场景/道具落盘（挂载 `prompts/02_bot2_assets.md`）
-  4. `sub-visual-grid`（Bot 3）：读锁词与 `--ref` 生成 `3×3` 九宫格基准图 → `split_grid.py` 切 9 张单镜首帧（挂载 `prompts/03_bot3_grid.md` + `prompts/shared_qa.md`）
-  5. `sub-animation`（Bot 4）：结合九镜词与九宫格单帧生成 9 段 `1—3s` 无 BGM 单镜视频（挂载 `prompts/04_bot4_animation.md` + `prompts/shared_qa.md`）
-- **单会话平台（不支持物理创建多个子 Bot）**：
-  自动启用「角色切换调度模式」，将自身设为 `yuanyi-drama-director`，每步仅按需按阶段加载对应子 Bot 的单份 `prompts/0X_*.md` 执行。
+## 2. Agent Topology & Data Contracts
 
-## 3. 严格执行流水线纪律与硬约束
-- **人机边界**：仅 `yuanyi-drama-director` 直接对接人类用户，整剧按 `Bot 1 → Bot 2 → Bot 3 → Bot 4 → 主Bot合成` 五步人工卡点推进。
-- **硬约束**：成片每镜 1—3 秒且不超过 3 秒，九镜复算合计 15 秒；生视频必须调用真实 AI 图生视频模型按分镜提示词生成，**严禁用静态图拉长放映时间或缩放平移冒充视频**；生视频严禁带 BGM；内心独白与自述旁白跨镜时人物嘴部必须闭合静止；所有图片/视频产物必须校验磁盘真实落盘（> 0 字节）后才准交单。
+```mermaid
+flowchart LR
+    M["yuanyi-drama-director<br/>(Router + Human Gates + Stage 5 Cut)"]
+    B1["sub-script<br/>(Stage 1)"]
+    B2["sub-assets<br/>(Stage 2)"]
+    B3["sub-visual-grid<br/>(Stage 3)"]
+    B4["sub-animation<br/>(Stage 4)"]
 
-## 4. 初始化验收汇报
-初始化完成后，向用户输出 5 个 Bot 的就绪状态表及各自挂载的 `prompts/` 批次，提示用户直接说出短剧创意或具体需求即可开工。
+    M -->|"idea + phase0"| B1
+    B1 -->|"plan.json (episode_scenes + 9 shots chain)"| B2
+    B2 -->|"character_lock.md + CHAR/LOC/PROP PNGs"| B3
+    B3 -->|"shot_01..09.png (same-aspect) + grid_3x3.png"| B4
+    B4 -->|"shot_01..09.mp4 (real AI video, BGM-free)"| M
+```
+
+| Agent ID | Stage | Prompt Files (Exclusive) | Required Input Artifacts | Required Output Artifacts | Allowed Scripts |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `yuanyi-drama-director` | 0 & 5 | `prompts/00_master_edit.md` | User brief / Stage 4 `shot_01..09.mp4` | Routing dispatch / `final_cut.mp4` + `.concat` project | `tools/render_cut.py` |
+| `sub-script` | 1 | `prompts/01_bot1_script_shots.md` | User idea + `phase0` (`aspect_ratio`, `style`, `unit_duration_sec`) | `episode_scenes` (3–4 micro-scenes), `CHAR/LOC/PROP` list, 9-shot continuity table | None (text/JSON only) |
+| `sub-assets` | 2 | `prompts/02_bot2_assets.md` | Stage 1 asset list | `character_lock.md` (`FIXED_ANCHOR`), `CHAR_head.png` → `--ref` `CHAR_body.png` → `CHAR_expr.png`, `LOC_base.png`, `PROP_base.png` | `tools/gen_image.py` |
+| `sub-visual-grid` | 3 | `prompts/03_bot3_grid.md`, `prompts/shared_qa.md` | `character_lock.md`, Stage 1 9-shot table, Stage 2 refs | 9 same-aspect borderless HD `shot_01..09.png` + `grid_3x3.png` | `tools/gen_image.py`, `tools/split_grid.py` |
+| `sub-animation` | 4 | `prompts/04_bot4_animation.md`, `prompts/shared_qa.md` | `character_lock.md`, Stage 1 9-shot chain, `shot_01..09.png` | 9 real AI `shot_01..09.mp4` (BGM-free, verified via `ffprobe`) | `tools/gen_video.py` |
+
+## 3. Non-Negotiable Hard Constraints (Veto Rules)
+
+### Stage 1 — Micro-Scene & Continuity Chain
+- **NO whole-episode compression**: Never cram an entire episode's full 4-act arc into one 9-panel grid. Split into 3–4 `episode_scenes`; each 9-grid covers **1 single continuous micro-scene** lasting **9.0s** (0.8–1.2s/shot) or **15.0s** (1.0–3.0s/shot).
+- **NO uniform robotic durations**: Never output 8 identical `1.5s` shots; vary shot durations by framing and beat while summing strictly to `unit_duration_sec`.
+- **Mandatory per-shot continuity fields**: Every shot MUST specify `cut_from_prev`, `camera_move`, `action_start`, `action_end` (in-frame state only; no off-screen body parts copied from previous shot), and `axis_lock`.
+
+### Stage 2 & 3 — Visual Identity & Framing Isolation
+- **Lock before draw**: Write `character_lock.md` (6-point `FIXED_ANCHOR`) before any image call; generate `head` before `body` (`--ref head`).
+- **Empty-scene isolation**: Never inject `CHAR` anchors into pure scenery/prop shots.
+- **Close-up & macro isolation**:
+  - For `65mm/85mm/100mm` close-ups, NEVER inject full panoramic `LOC` anchors (e.g., giant tree / whole village).
+  - For eye/hand extreme close-ups, STRIP full-body/clothing/legs/robes tags from `CHAR` anchor to prevent superimposed mini-figures.
+- **Same-aspect HD frames**: Prefer generating 9 borderless same-aspect HD keyframes (`512×896` for 9:16) and composing `grid_3x3.png`, rather than stretching low-res 1:1 grid crops.
+
+### Stage 4 — Real AI Video & Audio Gate
+- **ABSOLUTE BAN on fake video**: Must invoke a real AI I2V/FL2V model (`minimax_h3`, `kling`, `jimeng`, `bailian`, etc.) with per-shot `camera_move` + `action_start → action_end` + `axis_lock`. **NEVER** stretch static images with FFmpeg `-loop 1` or simulate motion with `zoompan` / Ken Burns. If video engine is offline, fail cleanly with `blocked`.
+- **FL2V frame chaining**: On FL2V-capable models (e.g., MiniMax H3 `first_frame + last_frame`), chain continuous same-subject shots via `prev_last_frame → curr_target_frame` and preserve full start-to-end arrival.
+- **Anti-garble audio rule**: On AV diffusion models (MiniMax H3), NEVER mix Chinese/English or write negative speech triggers (`NO dialogue`, `NO singing`, `mouth`); strip native audio on silent/monologue/ambience shots and forbid BGM in Stage 4.
+- **Stability window**: MiniMax H3 must run `≥ 8 steps` and `≥ 73 frames` (`17k+5` grid).
+
+### Stage 5 — Pro Short-Drama Cut & Verification
+- **Cut discipline**: 80%+ clean Cut-on-Action hard cuts obeying `cut_from_prev`; at most 1–2 short clean dissolves (`0.16–0.20s`) at major act shifts. NEVER spam `blur-dissolve` or `light-leak` on every cut.
+- **Audio discipline**: Mute silent/non-dialogue clips (NEVER run loudness normalization on silent floor); lay a single continuous ambience/BGM bed across all cuts (L/J-Cut).
+- **Real file verification**: Every image/video artifact MUST be verified on disk (`size > 0`, valid dimensions/`ffprobe`, and visually inspected before reporting pass). Never claim pass without reading actual artifacts.
+
+## 4. Human Gate & Minimal Rework Protocol
+- Only `yuanyi-drama-director` communicates with the human user.
+- Stop at each of the 5 human gates for approval before advancing.
+- On QA defect, output `【可留用】 | 【需修改】 | 【需重生成】` with exact shot/panel index and repair ONLY the failing shot/asset rather than discarding passing work.
