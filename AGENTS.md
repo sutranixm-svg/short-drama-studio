@@ -38,7 +38,7 @@ flowchart LR
 ### Stage 1 — Micro-Scene & Continuity Chain
 - **NO whole-episode compression**: Never cram an entire episode's full 4-act arc into one 9-panel grid. Split into 3–4 `episode_scenes`; each 9-grid covers **1 single continuous micro-scene** lasting **9.0s** (0.8–1.2s/shot) or **15.0s** (1.0–3.0s/shot).
 - **NO uniform robotic durations**: Never output 8 identical `1.5s` shots; vary shot durations by framing and beat while summing strictly to `unit_duration_sec`.
-- **Mandatory per-shot continuity fields**: Every shot MUST specify `cut_from_prev`, `camera_move`, `action_start`, `action_end` (in-frame state only; no off-screen body parts copied from previous shot), and `axis_lock`.
+- **Mandatory per-shot continuity fields**: Every shot MUST specify `cut_from_prev`, `camera_move`, `action_start`, `action_end` (in-frame state only; no off-screen body parts copied from previous shot), `axis_lock`, and `posture_state` (`seated_cross_legged` / `rising_from_seated` / `standing` / `walking` / `none`). Never teleport from seated to standing mid-scene, never draw a rising shot's first frame already upright, and never hard-cut directly from full-body wide shot to a front-facing staring-at-camera eye close-up (use three-quarter off-camera gaze).
 
 ### Stage 2 & 3 — Visual Identity & Framing Isolation
 - **Lock before draw**: Write `character_lock.md` (6-point `FIXED_ANCHOR`) before any image call; generate `head` before `body` (`--ref head`).
@@ -50,7 +50,7 @@ flowchart LR
 
 ### Stage 4 — Real AI Video & Audio Gate
 - **ABSOLUTE BAN on fake video**: Must invoke a real AI I2V/FL2V model (`minimax_h3`, `kling`, `jimeng`, `bailian`, etc.) with per-shot `camera_move` + `action_start → action_end` + `axis_lock`. **NEVER** stretch static images with FFmpeg `-loop 1` or simulate motion with `zoompan` / Ken Burns. If video engine is offline, fail cleanly with `blocked`.
-- **FL2V frame chaining**: On FL2V-capable models (e.g., MiniMax H3 `first_frame + last_frame`), chain continuous same-subject shots via `prev_last_frame → curr_target_frame` and preserve full start-to-end arrival.
+- **FL2V frame chaining**: On FL2V-capable models (e.g., MiniMax H3 `first_frame + last_frame`), chain ONLY adjacent same-scale wide/medium continuous shots via `prev_last_frame → curr_target_frame`. NEVER chain macro/hand/eye close-ups into medium/wide shots (prevents mid-transition face-morph jump-scares).
 - **Anti-garble audio rule**: On AV diffusion models (MiniMax H3), NEVER mix Chinese/English or write negative speech triggers (`NO dialogue`, `NO singing`, `mouth`); strip native audio on silent/monologue/ambience shots and forbid BGM in Stage 4.
 - **Stability window**: MiniMax H3 must run `≥ 8 steps` and `≥ 73 frames` (`17k+5` grid).
 
