@@ -35,9 +35,8 @@ flowchart LR
 
 ## 3. Non-Negotiable Hard Constraints (Veto Rules)
 
-### Stage 1 — Micro-Scene & Continuity Chain
-- **NO whole-episode compression**: Never cram an entire episode's full 4-act arc into one 9-panel grid. Split into 3–4 `episode_scenes`; each 9-grid covers **1 single continuous micro-scene** lasting **9.0s** (0.8–1.2s/shot) or **15.0s** (1.0–3.0s/shot).
-- **NO uniform robotic durations**: Never output 8 identical `1.5s` shots; vary shot durations by framing and beat while summing strictly to `unit_duration_sec`.
+### Stage 1 — Micro-Scene & Continuity Chain (15s · 5/6 Shots)
+- **NO whole-episode compression & NO 1-second micro-cuts**: Never cram an entire episode into 15s, and never cram 9 one-second clips into 15s. Split into 3–4 continuous 15s `episode_scenes`; each 15s scene uses **5 shots (default, 2.5–3.5s/shot)** or **6 shots (2×3 grid, 2.2–3.0s/shot)** so every beat completes its full physical arc and matches mainstream 15s AI video caps without chopping half the animation.
 - **Mandatory per-shot continuity fields**: Every shot MUST specify `cut_from_prev`, `camera_move`, `action_start`, `action_end` (in-frame state only; no off-screen body parts copied from previous shot), `axis_lock`, and `posture_state` (`seated_cross_legged` / `rising_from_seated` / `standing` / `walking` / `none`). Never teleport from seated to standing mid-scene, never draw a rising shot's first frame already upright, and never hard-cut directly from full-body wide shot to a front-facing staring-at-camera eye close-up (use three-quarter off-camera gaze).
 
 ### Stage 2 & 3 — Visual Identity & Framing Isolation
@@ -56,6 +55,7 @@ flowchart LR
 
 ### Stage 5 — Pro Short-Drama Cut & Verification
 - **Cut discipline**: 80%+ clean Cut-on-Action hard cuts obeying `cut_from_prev`; at most 1–2 short clean dissolves (`0.16–0.20s`) at major act shifts. NEVER spam `blur-dissolve` or `light-leak` on every cut.
+- **Automatic stalled-frame & FL2V-seam trimming**: Scan per-clip motion activity and trim dead frozen FL2V tails (0.5–1.0s post-arrival stalls) + 0.08s duplicate seam heads; disable heavy stabilization on large-motion FL2V clips so motion flows seamlessly without pauses.
 - **Audio discipline**: Mute silent/non-dialogue clips (NEVER run loudness normalization on silent floor); lay a single continuous ambience/BGM bed across all cuts (L/J-Cut).
 - **Real file verification**: Every image/video artifact MUST be verified on disk (`size > 0`, valid dimensions/`ffprobe`, and visually inspected before reporting pass). Never claim pass without reading actual artifacts.
 
